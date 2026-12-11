@@ -1,56 +1,93 @@
-# 🚚 Real-Time Orders System
+# Real-Time Orders System
 
-A real-time order tracking system built with **Node.js, Express.js, PostgreSQL, and Socket.IO**. The system demonstrates event-driven communication between the database, backend, and client to deliver live order status updates without requiring continuous page refreshes.
+[![CI](https://github.com/Abhinav1299dev/real-time-orders-system/actions/workflows/ci.yml/badge.svg)](https://github.com/Abhinav1299dev/real-time-orders-system/actions/workflows/ci.yml)
+![Node.js](https://img.shields.io/badge/Node.js-22-339933?logo=nodedotjs&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
+![Socket.IO](https://img.shields.io/badge/Socket.IO-4-010101?logo=socketdotio)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-## 📌 Overview
+Live order tracking with **no polling**. Every change to the `orders` table, whether it comes from the API, `psql` or a batch job, is published by a **Postgres trigger** with `NOTIFY`, picked up by the backend with `LISTEN`, and pushed to every browser over **Socket.IO**.
 
-The Real-Time Orders System simulates an order management workflow where users can create and track orders while receiving live updates whenever an order's status changes.
+## Why it's built this way
 
-Instead of repeatedly polling the server for changes, the application uses **PostgreSQL LISTEN/NOTIFY** to detect database events and **Socket.IO** to push updates to connected clients in real time.
+Most "real-time" demos emit a WebSocket event from the API handler. That misses any write that doesn't go through that handler. Here the **database is the source of truth for change events**:
 
-## ✨ Features
+- **One trigger covers every writer.** Inserts, updates and deletes from any client reach the UI.
+- **No polling.** Clients refetch only when something actually changed.
+- **Small payloads.** NOTIFY carries just `{ op, id }`, well under Postgres's 8 KB limit.
 
-- 📦 Create and manage orders
-- 🔄 Real-time order status updates
-- ⚡ Event-driven backend architecture
-- 🔌 WebSocket communication using Socket.IO
-- 🗄️ PostgreSQL database integration
-- 📡 PostgreSQL LISTEN/NOTIFY for database events
-- 🌐 REST API for order operations
-- 💻 Simple client interface for tracking orders
+## Architecture
 
-## 🏗️ Architecture
+```mermaid
+flowchart LR
+    B[Browser<br/>HTML/CSS/JS] -- REST --> A[Express API]
+    A -- SQL --> P[(PostgreSQL)]
+    X[psql / jobs] -- SQL --> P
+    P -- "trigger → pg_notify('orders_changed')" --> L[Listener<br/>dedicated pg connection]
+    L -- "ordersUpdated {op, id}" --> S[Socket.IO]
+    S -- push --> B
+```
 
-```text
-┌──────────────┐
-│    Client    │
-│ HTML/CSS/JS  │
-└──────┬───────┘
-       │
-       │ REST API / Socket.IO
-       ▼
-┌────────────────────┐
-│  Node.js + Express │
-│      Backend       │
-└─────────┬──────────┘
-          │
-          │ SQL
-          ▼
-┌────────────────────┐
-│     PostgreSQL     │
-│      Database      │
-└─────────┬──────────┘
-          │
-          │ LISTEN / NOTIFY
-          ▼
-┌────────────────────┐
-│  Event Processing  │
-│     Backend        │
-└─────────┬──────────┘
-          │
-          │ Socket.IO
-          ▼
-┌────────────────────┐
-│ Connected Clients   │
-│ Live Order Updates  │
-└────────────────────┘
+| Part | File | Role |
+|---|---|---|
+| Trigger | [`database/schema.sql`](database/schema.sql) | `AFTER INSERT/UPDATE/DELETE` trigger calls `pg_notify` |
+| Listener | [`backend/listener.js`](backend/listener.js) | Holds one `LISTEN orders_changed` connection, reconnects on failure |
+| API | [`backend/routes/orders.js`](backend/routes/orders.js) | CRUD with input validation and parameterised SQL |
+| Client | [`client/`](client) | Table that refreshes on each `ordersUpdated` event |
+
+## Run it
+
+**With Docker (one command):**
+
+```bash
+docker compose up --build
+```
+
+Then open http://localhost:8080. The API runs on http://localhost:4000.
+
+To watch a live update, change a row from outside the API and the open page refreshes on its own:
+
+```bash
+docker compose exec db psql -U postgres -d realtime_orders \
+  -c "UPDATE orders SET status = 'shipped' WHERE id = 1;"
+```
+
+**Without Docker:**
+
+```bash
+psql -U postgres -c "CREATE DATABASE realtime_orders;"
+psql -U postgres -d realtime_orders -f database/schema.sql
+cd backend
+cp .env.example .env   # then set your DB password
+npm install
+npm start
+```
+
+Open `client/index.html` in the browser.
+
+## API
+
+| Method | Path | Body | Responses |
+|---|---|---|---|
+| `GET` | `/orders` | | `200` list |
+| `GET` | `/orders/:id` | | `200`, `400` bad id, `404` |
+| `POST` | `/orders` | `customer_name`, `product_name`, `status` | `201`, `400` invalid |
+| `PUT` | `/orders/:id` | same as POST | `200`, `400`, `404` |
+| `DELETE` | `/orders/:id` | | `200`, `400`, `404` |
+| `GET` | `/health` | | `200`, `503` if the database is down |
+
+`status` is one of `pending`, `shipped`, `delivered`.
+
+## Tests
+
+```bash
+cd backend
+npm test                    # 12 unit tests, database mocked
+npm run test:integration    # needs Postgres; proves API and psql writes reach clients
+```
+
+CI runs both on every push, with a real Postgres 16 service for the integration suite.
+
+## License
+
+[MIT](LICENSE)

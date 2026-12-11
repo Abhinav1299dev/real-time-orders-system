@@ -31,15 +31,20 @@ async function loadOrders() {
 
         orders.forEach(order => {
 
-            tbody.innerHTML += `
-                <tr>
-                    <td>${order.id}</td>
-                    <td>${order.customer_name}</td>
-                    <td>${order.product_name}</td>
-                    <td>${order.status}</td>
-                    <td>${new Date(order.updated_at).toLocaleString()}</td>
-                </tr>
-            `;
+            // Build cells with textContent so order data can never inject HTML.
+            const row = document.createElement("tr");
+            [
+                order.id,
+                order.customer_name,
+                order.product_name,
+                order.status,
+                new Date(order.updated_at).toLocaleString()
+            ].forEach(value => {
+                const cell = document.createElement("td");
+                cell.textContent = value;
+                row.appendChild(cell);
+            });
+            tbody.appendChild(row);
 
         });
 

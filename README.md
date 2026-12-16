@@ -82,11 +82,18 @@ Open `client/index.html` in the browser.
 
 ```bash
 cd backend
-npm test                    # 12 unit tests, database mocked
+npm test                    # 14 unit tests; database and pg client mocked
 npm run test:integration    # needs Postgres; proves API and psql writes reach clients
 ```
 
-CI runs both on every push, with a real Postgres 16 service for the integration suite.
+CI runs both on every push, with a real Postgres 16 service for the integration suite. The `test:integration` script sets `RUN_DB_TESTS=1` with POSIX shell syntax, which `cmd.exe` does not understand; on Windows, set that variable yourself and run `npx jest --runInBand tests/realtime.int.test.js`.
+
+## Limitations
+
+- No authentication or authorization on the API or the socket.
+- The client hard-codes `http://localhost:4000` for the API and Socket.IO.
+- Every event triggers a full `GET /orders` refetch. That is fine for a small table but would need paging or row-level patching for a large one.
+- Postgres does not queue `NOTIFY` for a listener that is disconnected, so changes made while the listener is reconnecting are not pushed. Clients catch up on the next change or a page reload.
 
 ## License
 

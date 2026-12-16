@@ -5,11 +5,11 @@ const socket = io("http://localhost:4000");
 
 // Debug
 socket.on("connect", () => {
-    console.log("✅ Connected:", socket.id);
+    console.log("Connected:", socket.id);
 });
 
 socket.on("disconnect", () => {
-    console.log("❌ Disconnected");
+    console.log("Disconnected");
 });
 
 socket.on("connect_error", (err) => {
@@ -22,6 +22,10 @@ async function loadOrders() {
     try {
 
         const response = await fetch(API);
+
+        if (!response.ok) {
+            throw new Error(`GET /orders failed with ${response.status}`);
+        }
 
         const orders = await response.json();
 
@@ -62,7 +66,7 @@ loadOrders();
 // Listen for updates
 socket.on("ordersUpdated", () => {
 
-    console.log("📢 Orders Updated");
+    console.log("Orders updated");
 
     loadOrders();
 

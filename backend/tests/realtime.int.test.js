@@ -1,5 +1,7 @@
 // Integration test: needs a real Postgres (see docker-compose.yml / CI).
 // Proves that a write through the API reaches clients via LISTEN/NOTIFY.
+// `npm test` skips this file (see "jest" in package.json); run it with
+// `npm run test:integration`.
 const fs = require("fs");
 const path = require("path");
 const request = require("supertest");
@@ -8,9 +10,7 @@ const pool = require("../db");
 const app = require("../app");
 const { startOrderListener } = require("../listener");
 
-const run = process.env.RUN_DB_TESTS === "1" ? describe : describe.skip;
-
-run("LISTEN/NOTIFY pipeline", () => {
+describe("LISTEN/NOTIFY pipeline", () => {
   let listener;
   const events = [];
   const io = { emit: (name, payload) => events.push({ name, payload }) };

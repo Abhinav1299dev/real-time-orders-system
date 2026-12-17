@@ -86,7 +86,7 @@ npm test                    # 14 unit tests; database and pg client mocked
 npm run test:integration    # needs Postgres; proves API and psql writes reach clients
 ```
 
-CI runs both on every push, with a real Postgres 16 service for the integration suite. The `test:integration` script sets `RUN_DB_TESTS=1` with POSIX shell syntax, which `cmd.exe` does not understand; on Windows, set that variable yourself and run `npx jest --runInBand tests/realtime.int.test.js`.
+CI runs both on every push, with a real Postgres 16 service for the integration suite.
 
 ## Limitations
 
